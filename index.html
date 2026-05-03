@@ -16,15 +16,16 @@
         input[type="file"] { flex: 1; font-size: 0.8rem; }
         button { padding: 12px 24px; background: var(--primary); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
-        .user-msg { color: #60a5fa; font-weight: bold; }
-        .ai-msg { color: #10b981; }
+        .user-msg { color: #60a5fa; font-weight: bold; margin-top: 10px; }
+        .ai-msg { color: #10b981; margin-bottom: 10px; padding-left: 5px; border-left: 2px solid #10b981; }
+        .info-note { font-size: 0.75rem; color: #94a3b8; text-align: center; margin-top: 10px; }
     </style>
 </head>
 <body>
 
 <div class="container">
     <h1>🚀 Gemma-3n Multimodal Agent</h1>
-    <div id="output">Ready for your input...</div>
+    <div id="output">Ready for your input...<br><span style="color:#94a3b8; font-size: 0.8rem;">Note: If this is your first time, click the 'Proxy Access' link below.</span></div>
 
     <div class="input-box">
         <textarea id="prompt" placeholder="Ask a question or describe the image..."></textarea>
@@ -33,11 +34,16 @@
             <button id="sendBtn" onclick="runAI()">Send Request</button>
         </div>
     </div>
+    <p class="info-note">
+        Using CORS Proxy. If it fails, <a href="https://cors-anywhere.herokuapp.com/corsdemo" target="_blank" style="color:#60a5fa;">Click Here to Request Temporary Access</a>.
+    </p>
 </div>
 
 <script>
     const API_KEY = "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";
-    const API_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
+    // Modified URL to use a CORS Proxy
+    const PROXY_URL = "https://cors-anywhere.herokuapp.com/";
+    const TARGET_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 
     async function runAI() {
         const promptInput = document.getElementById('prompt');
@@ -50,18 +56,16 @@
 
         if (!text && !file) return;
 
-        // Reset UI
         btn.disabled = true;
         output.innerHTML += `<div class="user-msg">You: ${text || "Uploaded an image"}</div>`;
         const aiResponseDiv = document.createElement('div');
         aiResponseDiv.className = "ai-msg";
-        aiResponseDiv.innerHTML = "<b>AI:</b> ";
+        aiResponseDiv.innerHTML = "<b>AI:</b> Processing...";
         output.appendChild(aiResponseDiv);
         output.scrollTop = output.scrollHeight;
 
         let content = [{ type: "text", text: text || "Describe this image" }];
 
-        // Handle Image if present
         if (file) {
             const base64 = await toBase64(file);
             content.push({
@@ -71,11 +75,12 @@
         }
 
         try {
-            const response = await fetch(API_URL, {
+            const response = await fetch(PROXY_URL + TARGET_URL, {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${API_KEY}`,
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    "X-Requested-With": "XMLHttpRequest" // Required by some proxies
                 },
                 body: JSON.stringify({
                     model: "google/gemma-3n-e4b-it",
@@ -83,14 +88,19 @@
                     max_tokens: 512,
                     temperature: 0.2,
                     top_p: 0.7,
-                    stream: false // Streaming in browser requires extra parsing logic
+                    stream: false
                 })
             });
 
+            if (!response.ok) {
+                const errorData = await response.text();
+                throw new Error(errorData || "Proxy or API error");
+            }
+
             const data = await response.json();
-            aiResponseDiv.innerHTML += data.choices[0].message.content;
+            aiResponseDiv.innerHTML = "<b>AI:</b> " + data.choices[0].message.content;
         } catch (error) {
-            aiResponseDiv.innerHTML += "Error: Failed to connect to NVIDIA API.";
+            aiResponseDiv.innerHTML = "<b>AI:</b> Error: " + error.message;
             console.error(error);
         }
 
