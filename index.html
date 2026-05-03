@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemma-3n AI Agent</title>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --primary: #3b82f6; --text: #f8fafc; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 20px; }
+        .container { width: 100%; max-width: 800px; background: var(--card); padding: 25px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
+        h1 { color: #60a5fa; text-align: center; font-size: 1.5rem; }
+        #output { height: 350px; overflow-y: auto; background: #000; padding: 15px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 15px; font-family: monospace; line-height: 1.6; }
+        .input-box { display: flex; flex-direction: column; gap: 10px; }
+        textarea { width: 100%; height: 80px; background: #0f172a; color: white; border: 1px solid #334155; border-radius: 6px; padding: 10px; box-sizing: border-box; }
+        .row { display: flex; gap: 10px; align-items: center; }
+        input[type="file"] { flex: 1; font-size: 0.8rem; }
+        button { padding: 12px 24px; background: var(--primary); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .user-msg { color: #60a5fa; font-weight: bold; }
+        .ai-msg { color: #10b981; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 Gemma-3n Multimodal Agent</h1>
+    <div id="output">Ready for your input...</div>
+
+    <div class="input-box">
+        <textarea id="prompt" placeholder="Ask a question or describe the image..."></textarea>
+        <div class="row">
+            <input type="file" id="imageInput" accept="image/*">
+            <button id="sendBtn" onclick="runAI()">Send Request</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_KEY = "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";
+    const API_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
+
+    async function runAI() {
+        const promptInput = document.getElementById('prompt');
+        const imageInput = document.getElementById('imageInput');
+        const output = document.getElementById('output');
+        const btn = document.getElementById('sendBtn');
+
+        const text = promptInput.value;
+        const file = imageInput.files[0];
+
+        if (!text && !file) return;
+
+        // Reset UI
+        btn.disabled = true;
+        output.innerHTML += `<div class="user-msg">You: ${text || "Uploaded an image"}</div>`;
+        const aiResponseDiv = document.createElement('div');
+        aiResponseDiv.className = "ai-msg";
+        aiResponseDiv.innerHTML = "<b>AI:</b> ";
+        output.appendChild(aiResponseDiv);
+        output.scrollTop = output.scrollHeight;
+
+        let content = [{ type: "text", text: text || "Describe this image" }];
+
+        // Handle Image if present
+        if (file) {
+            const base64 = await toBase64(file);
+            content.push({
+                type: "image_url",
+                image_url: { url: `data:image/jpeg;base64,${base64}` }
+            });
+        }
+
+        try {
+            const response = await fetch(API_URL, {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${API_KEY}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    model: "google/gemma-3n-e4b-it",
+                    messages: [{ role: "user", content: content }],
+                    max_tokens: 512,
+                    temperature: 0.2,
+                    top_p: 0.7,
+                    stream: false // Streaming in browser requires extra parsing logic
+                })
+            });
+
+            const data = await response.json();
+            aiResponseDiv.innerHTML += data.choices[0].message.content;
+        } catch (error) {
+            aiResponseDiv.innerHTML += "Error: Failed to connect to NVIDIA API.";
+            console.error(error);
+        }
+
+        btn.disabled = false;
+        promptInput.value = "";
+        imageInput.value = "";
+        output.scrollTop = output.scrollHeight;
+    }
+
+    function toBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = error => reject(error);
+        });
+    }
+</script>
+
+</body>
+</html>
